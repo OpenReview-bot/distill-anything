@@ -12,6 +12,24 @@ import {
 } from "../../src/stages/update/incremental";
 import type { DistillReport } from "../../src/schemas/report";
 
+// The CLI resolves its execution config (including Codex discovery) before it
+// reaches the incremental update, and exits 2 when no codex binary exists.
+// Give spawned CLIs a fake codex plus a guaranteed-absent saved config so the
+// tests are hermetic on machines without a real Codex install (e.g. CI).
+function cliTestEnv(base: string): Record<string, string | undefined> {
+  const fakeCodex = join(base, "fake-codex");
+  writeFileSync(
+    fakeCodex,
+    "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"codex-cli 0.166.0\"; exit 0; fi\nexit 1\n",
+    { mode: 0o755 },
+  );
+  return {
+    ...process.env,
+    DISTILL_CODEX_PATH: fakeCodex,
+    DISTILL_CONFIG_PATH: join(base, "no-saved-config.json"),
+  };
+}
+
 function runGit(args: string[], cwd: string): string {
   const proc = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
   if (proc.exitCode !== 0) {
@@ -331,7 +349,7 @@ describe("Phase 3: Incremental Repository Updates (--update)", () => {
 
       const proc = Bun.spawnSync(
         ["bun", "run", "bin/distill-anything.ts", repoDir, "--update", "--json", "--out", outDir, "--name", "my-skill"],
-        { cwd: process.cwd(), stdout: "pipe", stderr: "pipe" },
+        { cwd: process.cwd(), stdout: "pipe", stderr: "pipe", env: cliTestEnv(base) },
       );
       expect(proc.exitCode).toBe(0);
       const stdout = new TextDecoder().decode(proc.stdout).trim();
@@ -366,7 +384,7 @@ describe("Phase 3: Incremental Repository Updates (--update)", () => {
 
       const proc = Bun.spawnSync(
         ["bun", "run", "bin/distill-anything.ts", repoDir, "--update", "--out", outDir, "--name", "my-skill"],
-        { cwd: process.cwd(), stdout: "pipe", stderr: "pipe" },
+        { cwd: process.cwd(), stdout: "pipe", stderr: "pipe", env: cliTestEnv(base) },
       );
       expect(proc.exitCode).toBe(0);
       const stdout = new TextDecoder().decode(proc.stdout);
