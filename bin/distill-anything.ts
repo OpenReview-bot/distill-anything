@@ -568,6 +568,7 @@ function writeMergedArtifacts(
     patternsKept: merged.compiledPatterns.length,
     patternsDropped: merged.droppedPatterns,
     noveltyGateSkipped: true,
+    routingIndex: merged.routingIndex,
     mergedFrom: merged.loadedSkills.map((s) => ({
       skillSlug: s.report.profile.skillSlug,
       repoName: s.report.profile.repoName,
@@ -766,6 +767,7 @@ function writeDistillReport(params: {
   breakageProofSkipped?: boolean;
   evalGate?: EvalGateReport | undefined;
   signalBudgets?: SignalBudgetsReport;
+  routingIndex?: DistillReport["routingIndex"];
 }): DistillReport {
   const report: DistillReport = {
     version: "1.0",
@@ -806,6 +808,9 @@ function writeDistillReport(params: {
   }
   if (params.evalGate) {
     report.evalGate = params.evalGate;
+  }
+  if (params.routingIndex) {
+    report.routingIndex = params.routingIndex;
   }
   if (params.mined.clusters) {
     report.clusters = params.mined.clusters;
@@ -940,6 +945,7 @@ function renderSkillFiles(params: {
   files: Array<{ filename: string; markdown: string }>;
   skillMd: string;
   skillIndexTokens: number;
+  routingIndex: NonNullable<DistillReport["routingIndex"]>;
   partialOverlapPatterns: DistillReport["partialOverlapPatterns"];
 } {
   const files = params.kept.map((vp, idx) => ({
@@ -947,7 +953,7 @@ function renderSkillFiles(params: {
     markdown: renderPatternFile(vp, params.profile.primaryLanguage).markdown,
   }));
 
-  const { markdown: skillMd, tokenCount: skillIndexTokens } = renderSkillIndex({
+  const { markdown: skillMd, tokenCount: skillIndexTokens, routingIndex } = renderSkillIndex({
     profile: params.profile,
     operatingConstraints: params.mined.operatingConstraints,
     patterns: params.kept,
@@ -965,7 +971,7 @@ function renderSkillFiles(params: {
       note: "Partial Baseline Overlap (3/5) — retained under min-novelty=3; verify value against your target model",
     }));
 
-  return { files, skillMd, skillIndexTokens, partialOverlapPatterns };
+  return { files, skillMd, skillIndexTokens, routingIndex, partialOverlapPatterns };
 }
 
 function compileAndWriteSkill(params: {
@@ -982,7 +988,7 @@ function compileAndWriteSkill(params: {
   breakageProofSkipped?: boolean;
   signalBudgets?: SignalBudgetsReport;
 }): DistillReport {
-  const { files, skillMd, skillIndexTokens, partialOverlapPatterns } = renderSkillFiles(params);
+  const { files, skillMd, skillIndexTokens, routingIndex, partialOverlapPatterns } = renderSkillFiles(params);
 
   return writeCompiledArtifact({
     skillDir: params.outSkillDir,
@@ -1005,6 +1011,7 @@ function compileAndWriteSkill(params: {
         noveltyGateSkipped: params.kept.some((vp) => vp.audit.status === "skipped"),
         ...(params.breakageProofSkipped !== undefined ? { breakageProofSkipped: params.breakageProofSkipped } : {}),
         evalGate: params.evalGate,
+        routingIndex,
         ...(params.signalBudgets ? { signalBudgets: params.signalBudgets } : {}),
       });
     },
